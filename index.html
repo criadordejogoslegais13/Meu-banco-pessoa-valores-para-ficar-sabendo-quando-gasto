@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Meu Banco</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Inter,Arial,sans-serif;background:#07111f;color:#eef6ff}
+.app{max-width:1050px;margin:auto;padding:20px}
+header{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}
+.logo{font-size:24px;font-weight:800}.logo span{color:#39d98a}
+.card{background:linear-gradient(145deg,#101f33,#0b1728);border:1px solid #1c3048;border-radius:20px;padding:20px;box-shadow:0 12px 35px #0005;margin-bottom:18px}
+.balance{font-size:36px;font-weight:800;margin:8px 0}
+.muted{color:#8fa5bc;font-size:14px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.stat{padding:17px;border-radius:15px;background:#0d1a2b;border:1px solid #1a2d43}
+.stat b{display:block;font-size:22px;margin-top:6px}
+form{display:grid;grid-template-columns:1.2fr 1fr 1fr 1fr auto;gap:10px}
+input,select,button{width:100%;padding:13px;border-radius:11px;border:1px solid #263b54;background:#091625;color:#fff;font-size:15px}
+button{background:#39d98a;color:#06150e;border:0;font-weight:800;cursor:pointer}
+button:hover{filter:brightness(1.08)}
+.section-title{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+.transactions{display:flex;flex-direction:column;gap:9px}
+.tx{display:flex;justify-content:space-between;align-items:center;padding:14px;background:#0b1828;border:1px solid #1a2d43;border-radius:13px}
+.tx-left{display:flex;align-items:center;gap:12px}.dot{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font-weight:800}
+.in{background:#123d2d;color:#39d98a}.out{background:#421d27;color:#ff7185}
+.amount.income{color:#39d98a}.amount.expense{color:#ff7185}
+.calendar{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.day-name{text-align:center;color:#7890a8;font-size:12px;padding:7px}
+.day{min-height:76px;background:#0b1828;border:1px solid #1a2d43;border-radius:10px;padding:7px;cursor:pointer}
+.day:hover{border-color:#39d98a}.day.today{outline:2px solid #39d98a}
+.daynum{font-size:12px;color:#9eb2c7}.dayvalue{font-size:13px;color:#39d98a;font-weight:800;margin-top:10px}
+.calhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}.calhead button{width:auto;padding:8px 13px}
+.empty{color:#70869e;text-align:center;padding:20px}
+@media(max-width:800px){form{grid-template-columns:1fr 1fr}.grid{grid-template-columns:1fr}.calendar{gap:4px}.day{min-height:62px;padding:5px}.app{padding:12px}}
+</style>
+<link rel="manifest" href="manifest.json"></head>
+<body>
+<div class="app">
+<header><div class="logo">Meu<span>Banco</span></div><div class="muted" id="today"></div></header>
+
+<div class="card">
+<div class="muted">Saldo atual</div>
+<div class="balance" id="balance">€ 0,00</div>
+<div class="grid">
+<div class="stat"><span class="muted">Recebido</span><b id="income">€ 0,00</b></div>
+<div class="stat"><span class="muted">Gasto</span><b id="expense">€ 0,00</b></div>
+<div class="stat"><span class="muted">Lançamentos</span><b id="count">0</b></div>
+</div>
+</div>
+
+<div class="card">
+<div class="section-title"><h2>Adicionar movimento</h2></div>
+<form id="form">
+<select id="type"><option value="income">Recebi</option><option value="expense">Gastei</option></select>
+<input id="amount" type="number" step="0.01" min="0.01" placeholder="Valor (€)" required>
+<input id="place" placeholder="Local / nome" required>
+<input id="date" type="date" required>
+<button type="submit">Adicionar</button>
+</form>
+<p class="muted">Ao adicionar um valor recebido, ele aparece automaticamente no calendário no dia escolhido e entra na soma.</p>
+</div>
+
+<div class="card">
+<div class="section-title"><h2>Movimentos</h2></div>
+<div id="transactions" class="transactions"></div>
+</div>
+
+<div class="card">
+<div class="calhead"><button id="prev">‹</button><h2 id="month"></h2><button id="next">›</button></div>
+<div class="calendar" id="calendar"></div>
+</div>
+</div>
+
+<script>
+const key="meuBancoMovimentos";
+let data=JSON.parse(localStorage.getItem(key)||"[]");
+let view=new Date();
+const $=id=>document.getElementById(id);
+const money=v=>new Intl.NumberFormat("pt-PT",{style:"currency",currency:"EUR"}).format(v);
+const fmtDate=d=>new Date(d+"T12:00:00").toLocaleDateString("pt-PT");
+$("date").value=new Date().toISOString().slice(0,10);
+$("today").textContent=new Date().toLocaleDateString("pt-PT",{weekday:"long",day:"2-digit",month:"long"});
+
+function save(){localStorage.setItem(key,JSON.stringify(data));render()}
+function render(){
+ let inc=data.filter(x=>x.type==="income").reduce((s,x)=>s+x.amount,0);
+ let out=data.filter(x=>x.type==="expense").reduce((s,x)=>s+x.amount,0);
+ $("income").textContent=money(inc); $("expense").textContent=money(out);
+ $("balance").textContent=money(inc-out); $("count").textContent=data.length;
+
+ const list=$("transactions"); list.innerHTML="";
+ [...data].sort((a,b)=>b.date.localeCompare(a.date)||b.created-a.created).forEach((x,i)=>{
+   let div=document.createElement("div"); div.className="tx";
+   div.innerHTML=`<div class="tx-left"><div class="dot ${x.type==="income"?"in":"out"}">${x.type==="income"?"+":"−"}</div>
+   <div><b>${escapeHtml(x.place)}</b><div class="muted">${fmtDate(x.date)} · ${x.time}</div></div></div>
+   <div style="display:flex;gap:12px;align-items:center"><b class="amount ${x.type==="income"?"income":"expense"}">${x.type==="income"?"+":"−"} ${money(x.amount)}</b>
+   <button style="width:auto;background:#18293d;color:#ff8798;padding:8px 10px" onclick="removeTx(${i})">×</button></div>`;
+   list.appendChild(div);
+ });
+ if(!data.length) list.innerHTML='<div class="empty">Nenhum movimento registrado.</div>';
+ renderCalendar();
+}
+function escapeHtml(s){return s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"}[c]))}
+function removeTx(i){
+ let sorted=[...data].sort((a,b)=>b.date.localeCompare(a.date)||b.created-a.created);
+ data.splice(data.indexOf(sorted[i]),1); save();
+}
+$("form").onsubmit=e=>{
+ e.preventDefault();
+ const amount=Number($("amount").value);
+ if(!amount)return;
+ data.push({type:$("type").value,amount,place:$("place").value.trim(),date:$("date").value,
+ time:new Date().toLocaleTimeString("pt-PT",{hour:"2-digit",minute:"2-digit"}),created:Date.now()});
+ e.target.reset(); $("date").value=new Date().toISOString().slice(0,10); save();
+};
+
+function renderCalendar(){
+ const y=view.getFullYear(),m=view.getMonth();
+ $("month").textContent=new Date(y,m,1).toLocaleDateString("pt-PT",{month:"long",year:"numeric"});
+ const cal=$("calendar");cal.innerHTML="";
+ ["Dom","Seg","Ter","Qua","Qui","Sex","Sáb"].forEach(n=>{let e=document.createElement("div");e.className="day-name";e.textContent=n;cal.appendChild(e)});
+ const first=new Date(y,m,1).getDay(), days=new Date(y,m+1,0).getDate();
+ for(let i=0;i<first;i++)cal.appendChild(document.createElement("div"));
+ for(let d=1;d<=days;d++){
+   let ds=`${y}-${String(m+1).padStart(2,"0")}-${String(d).padStart(2,"0")}`;
+   let received=data.filter(x=>x.date===ds&&x.type==="income").reduce((s,x)=>s+x.amount,0);
+   let spent=data.filter(x=>x.date===ds&&x.type==="expense").reduce((s,x)=>s+x.amount,0);
+   let e=document.createElement("div");e.className="day";
+   let now=new Date();if(d===now.getDate()&&m===now.getMonth()&&y===now.getFullYear())e.classList.add("today");
+   e.innerHTML=`<div class="daynum">${d}</div>${received?`<div class="dayvalue">+ ${money(received)}</div>`:""}${spent?`<div style="font-size:12px;color:#ff7185;margin-top:3px">− ${money(spent)}</div>`:""}`;
+   cal.appendChild(e);
+ }
+}
+$("prev").onclick=()=>{view.setMonth(view.getMonth()-1);renderCalendar()};
+$("next").onclick=()=>{view.setMonth(view.getMonth()+1);renderCalendar()};
+render();
+</script>
+<script>if("serviceWorker" in navigator){navigator.serviceWorker.register("service-worker.js");}</script></body>
+</html>
